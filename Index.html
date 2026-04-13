@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BarQuest 🍻</title>
+
+<style>
+body {
+  font-family: system-ui;
+  background: #0f0f0f;
+  color: white;
+  text-align: center;
+  padding: 20px;
+}
+
+#card {
+  background: #1f1f1f;
+  padding: 20px;
+  border-radius: 16px;
+  margin-top: 20px;
+}
+
+button {
+  padding: 12px;
+  margin: 5px;
+  border-radius: 12px;
+  border: none;
+  font-size: 15px;
+}
+
+.primary { background:#ff4757; color:white; }
+.success { background:#2ed573; color:black; }
+.mode { background:#3742fa; color:white; }
+.toggle { background:#ffa502; }
+.reset { background:#57606f; color:white; }
+
+#progressBar {
+  width:100%;
+  height:18px;
+  background:#333;
+  border-radius:10px;
+  overflow:hidden;
+}
+
+#progress {
+  height:100%;
+  width:0%;
+  background:#ff4757;
+}
+
+#quest {
+  font-size:20px;
+  margin:20px 0;
+  min-height:60px;
+}
+</style>
+</head>
+
+<body>
+
+<h1>🍻 BarQuest</h1>
+
+<div id="stats"></div>
+
+<div id="progressBar"><div id="progress"></div></div>
+
+<div id="card">
+  <div id="quest">Press a mode to start</div>
+
+  <button class="primary" onclick="newQuest()">Get Quest</button>
+  <button class="success" onclick="completeQuest()">Complete ✅</button>
+</div>
+
+<!-- MODES -->
+<button class="mode" onclick="setMode('solo')">🍺 Solo Mode</button>
+<button class="mode" onclick="setMode('duo')">👥 Duo Mode</button>
+
+<button class="toggle" onclick="toggleChaos()">😈 Chaos Mode</button>
+<button class="reset" onclick="resetGame()">Reset</button>
+
+<script>
+
+let level = 1;
+let exp = 0;
+let currentQuest = null;
+let usedQuests = [];
+let mode = "solo";
+let chaosMode = false;
+
+// LOAD SAVE
+if (localStorage.getItem("barquest")) {
+  const save = JSON.parse(localStorage.getItem("barquest"));
+  level = save.level;
+  exp = save.exp;
+  chaosMode = save.chaosMode || false;
+  mode = save.mode || "solo";
+}
+
+// LEVEL SYSTEM (fast 2–3 quests per level)
+function expToNextLevel(level) {
+  return 25 + (level * 8);
+}
+
+/* =========================
+   SOLO QUESTS
+========================= */
+
+const easy = [
+  { text:"Compliment a stranger", exp:10 },
+  { text:"Say hi to bartender", exp:10 },
+  { text:"Smile at 3 people", exp:10 }
+];
+
+const medium = [
+  { text:"Join a conversation", exp:25 },
+  { text:"Take a selfie with group", exp:25 }
+];
+
+const hard = [
+  { text:"Dance with strangers", exp:50 },
+  { text:"Stay with group 5 min", exp:50 }
+];
+
+const legendary = [
+  { text:"Merge two groups", exp:100 },
+  { text:"Start dance circle", exp:100 }
+];
+
+/* =========================
+   👥 DUO QUESTS (30)
+========================= */
+
+const duo = [
+  { text:"Both of you compliment same stranger", exp:20 },
+  { text:"Do synchronized cheers", exp:20 },
+  { text:"Approach a group together", exp:20 },
+  { text:"Start a conversation as a team", exp:20 },
+  { text:"Pretend you met tonight (act it out)", exp:20 },
+  { text:"Get a stranger to guess your friendship story", exp:20 },
+  { text:"Ask a couple to rate your duo", exp:20 },
+  { text:"Take a duo selfie with strangers", exp:20 },
+  { text:"Both ask bartender same question", exp:20 },
+  { text:"Switch roles for 2 minutes", exp:20 },
+
+  { text:"Convince group you're famous duo", exp:35 },
+  { text:"Tell fake backstory together", exp:35 },
+  { text:"Get strangers to name your duo", exp:35 },
+  { text:"Lead a mini group game", exp:35 },
+  { text:"Split and rejoin group mid-convo", exp:35 },
+  { text:"Start joint toast with strangers", exp:35 },
+  { text:"Make strangers vote between you", exp:35 },
+  { text:"Perform synchronized greeting", exp:35 },
+  { text:"Ask group to rate your chemistry", exp:35 },
+  { text:"Convince group you have shared mission", exp:35 },
+
+  { text:"Create fake duo tradition", exp:60 },
+  { text:"Get entire group to interact with both of you", exp:60 },
+  { text:"Lead bar-wide toast together", exp:60 },
+  { text:"Start dance challenge together", exp:60 },
+  { text:"Turn strangers into your fan group", exp:60 },
+  { text:"Host fake event for strangers", exp:60 },
+  { text:"Get group chanting your duo name", exp:60 },
+  { text:"Create spontaneous group game", exp:60 },
+  { text:"Become center of group moment together", exp:60 },
+  { text:"Leave group with shared memory moment", exp:60 }
+];
+
+/* =========================
+   CHAOS MODE 😈
+========================= */
+
+const chaos = [
+  { text:"Say 'we’ve met before right?'", exp:20 },
+  { text:"Join group like you belong", exp:40 },
+  { text:"Start fake toast speech", exp:120 }
+];
+
+/* ========================= */
+
+function getQuestPool() {
+  let pool = [];
+
+  if (mode === "duo") {
+    pool = duo;
+  } else {
+    if (level < 3) pool = easy;
+    else if (level < 5) pool = [...easy, ...medium];
+    else if (level < 8) pool = [...medium, ...hard];
+    else pool = [...hard, ...legendary];
+  }
+
+  if (chaosMode) pool = [...pool, ...chaos];
+
+  return pool;
+}
+
+function newQuest() {
+  let pool = getQuestPool().filter(q => !usedQuests.includes(q.text));
+
+  if (pool.length === 0) {
+    usedQuests = [];
+    pool = getQuestPool();
+  }
+
+  currentQuest = pool[Math.floor(Math.random() * pool.length)];
+  usedQuests.push(currentQuest.text);
+
+  document.getElementById("quest").innerText = currentQuest.text;
+}
+
+function completeQuest() {
+  if (!currentQuest) return;
+
+  exp += currentQuest.exp;
+
+  while (exp >= expToNextLevel(level)) {
+    exp -= expToNextLevel(level);
+    level++;
+  }
+
+  save();
+  update();
+  newQuest();
+}
+
+function setMode(newMode) {
+  mode = newMode;
+  document.getElementById("quest").innerText =
+    "Mode: " + mode.toUpperCase();
+  save();
+}
+
+function toggleChaos() {
+  chaosMode = !chaosMode;
+  alert("Chaos Mode: " + (chaosMode ? "ON 😈" : "OFF"));
+  save();
+}
+
+function save() {
+  localStorage.setItem("barquest", JSON.stringify({
+    level, exp, chaosMode, mode
+  }));
+}
+
+function resetGame() {
+  if (confirm("Reset everything?")) {
+    localStorage.removeItem("barquest");
+    location.reload();
+  }
+}
+
+function update() {
+  const needed = expToNextLevel(level);
+
+  document.getElementById("stats").innerText =
+    `Level ${level} | ${exp}/${needed} EXP | Mode: ${mode}`;
+
+  document.getElementById("progress").style.width =
+    (exp / needed) * 100 + "%";
+}
+
+update();
+
+</script>
+</body>
+</html>
